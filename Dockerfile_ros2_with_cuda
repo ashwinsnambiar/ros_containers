@@ -1,0 +1,83 @@
+# Base Dockerfile for building ROS2 with Nvidia CUDA toolkit support
+
+ARG UBUNTU_MAJOR=22
+ARG UBUNTU_MINOR=04
+ARG CUDA_MAJOR=12
+ARG CUDA_MINOR=8
+ARG CUDA_PATCH=1
+
+# Use the base image from NVIDIA
+FROM nvidia/cuda:${CUDA_MAJOR}.${CUDA_MINOR}.${CUDA_PATCH}-devel-ubuntu${UBUNTU_MAJOR}.${UBUNTU_MINOR}
+
+# Set environment variables
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=Europe/Paris
+ENV USERNAME=docker
+ENV ROS_WS=/home/${USERNAME}/ros2_ws
+ENV ROS_DISTRO=humble
+
+# Set locale and enable ubuntu universe repo
+RUN apt-get update || true \
+    && apt-get install --no-install-recommends -y \
+    locales \
+    curl \
+    software-properties-common \
+    && locale-gen en_US en_US.UTF-8 \
+    && add-apt-repository universe \
+    && rm -rf /var/lib/apt/lists/*
+ENV LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+
+
+# Add ROS 2 apt repo
+RUN export ROS_APT_SOURCE_VERSION=$(curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}') \
+    && curl -L -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.$(. /etc/os-release && echo ${UBUNTU_CODENAME:-${VERSION_CODENAME}})_all.deb" \
+    && dpkg -i /tmp/ros2-apt-source.deb
+
+# Install ROS 2
+RUN apt-get update \
+    && apt-get install -y ros-${ROS_DISTRO}-desktop ros-dev-tools \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install base dev tools and Python
+RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone \
+    && apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    python3-pip \
+    python3-rosdep \
+    python3-colcon-common-extensions \
+    python3-vcstool \
+    bash-completion \
+    nano \
+    && rm -rf /var/lib/apt/lists/*
+
+
+# Create non-root user
+ARG USER_UID=1000
+ARG USER_GID=$USER_UID
+RUN groupadd --gid $USER_GID $USERNAME && \
+    useradd --uid $USER_UID --gid $USER_GID -m $USERNAME && \
+    echo "$USERNAME ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/$USERNAME && \
+    chmod 0440 /etc/sudoers.d/$USERNAME
+
+# # To install CycloneDDS and set as default RMW implementation, uncomment the following lines:
+# RUN apt-get update && apt-get install -y ros-humble-rmw-cyclonedds-cpp \
+#     && rm -rf /var/lib/apt/lists/* \
+#     && echo "export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp" >> /home/${USERNAME}/.bashrc
+
+# Setup bashrc and workspace
+RUN rosdep init && rosdep update \
+    && mkdir -p $ROS_WS/src \
+    && echo "source /opt/ros/${ROS_DISTRO}/setup.bash" >> /home/${USERNAME}/.bashrc\
+    && echo "source /etc/bash_completion" >> /home/${USERNAME}/.bashrc \
+    # Setting ROS_DOMAIN_ID to 0. Can be changed as needed.
+    && echo "export ROS_DOMAIN_ID=0" >> /home/${USERNAME}/.bashrc \
+    # Terminal prompt customization - colour prompts and fixing permissions
+    && echo "PS1='\\[\\e[1;32m\\]\\u@\\h \\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ '" >> /home/${USERNAME}/.bashrc \
+    && chown -R $USERNAME:$USERNAME /home/$USERNAME
+
+# Switch to non-root user
+USER $USERNAME
+WORKDIR $ROS_WS
+
+ARG DEBIAN_FRONTEND=dialog
