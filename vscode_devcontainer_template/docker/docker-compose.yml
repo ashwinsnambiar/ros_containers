@@ -1,0 +1,33 @@
+services:
+  ros2_container:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ros2_container
+    tty: true
+    stdin_open: true
+    # Uncomment the following line to use host networking
+    # network_mode: host
+    environment:
+      - DISPLAY=${DISPLAY}
+      - QT_X11_NO_MITSHM=1
+      # Uncomment the following lines to enable NVIDIA GPU support
+      # - NVIDIA_VISIBLE_DEVICES=all # Share devices of host system
+      # - NVIDIA_DRIVER_CAPABILITIES=all # This allows the guest system to use the GPU also for visualization
+      - TERM=xterm-256color
+    # Uncomment the following lines to enable NVIDIA runtime. Note, this requires Docker to be set up with NVIDIA Container Toolkit
+    # runtime: nvidia # Specify runtime for container
+    # device_cgroup_rules:
+    #   - 'c 189:* rmw' # Allow access to NVIDIA devices
+    devices:
+      - /dev/bus/usb:/dev/bus/usb
+    # Uncomment the following lines to allow access to specific device groups
+    # group_add:
+    #   - video # Access to camera devices
+    #   - dialout # Access to serial devices like Robotiq gripper
+    volumes:
+      - ..:/home/docker/ros2_ws/
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - /tmp/.docker.xauth:/tmp/.docker.xauth:rw
+    user: docker
+    command: [ "sleep", "infinity" ]
