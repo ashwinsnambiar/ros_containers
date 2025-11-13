@@ -1,0 +1,64 @@
+# Use the official ROS 2 Humble full base image
+FROM osrf/ros:noetic-desktop-full-focal
+
+# Set environment variables
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Update and install development tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3-colcon-common-extensions \
+    python3-pip \
+    python3-vcstool \
+    python3-rosdep \
+    python3-rosinstall-generator \
+    python3-rosinstall \
+    build-essential \
+    nano \
+    unzip \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN rosdep update
+
+# Set default user (VS Code expects non-root user)
+ARG USERNAME=docker
+ARG USER_UID=1000
+ARG USER_GID=$USER_UID
+
+RUN groupadd --gid $USER_GID $USERNAME \
+    && useradd --uid $USER_UID --gid $USER_GID -m $USERNAME \
+    && echo $USERNAME ALL=\(root\) NOPASSWD:ALL > /etc/sudoers.d/$USERNAME \
+    && chmod 0440 /etc/sudoers.d/$USERNAME
+
+# Set up ROS 2 workspace
+ENV ROS_WS=/home/${USERNAME}/ros_ws
+RUN mkdir -p $ROS_WS/src
+
+# Create bashrc with ROS sourcing
+RUN echo "source /opt/ros/noetic/setup.bash" >> /home/${USERNAME}/.bashrc
+
+# Adding bash completion support
+RUN apt-get -y update \
+    && apt-get -y install bash-completion \
+    && echo "source /etc/bash_completion" >> /home/${USERNAME}/.bashrc \
+    && rm -rf /var/lib/apt/lists/*
+
+# Terminal prompt customization - colour prompts
+RUN echo "PS1='\\[\\e[1;32m\\]\\u@\\h \\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ '" >> /home/${USERNAME}/.bashrc
+ENV TERM=xterm-256color
+
+# Adding python virtual environment support
+RUN apt-get -y update \
+    && apt-get -y install python3-virtualenv \
+    && rm -rf /var/lib/apt/lists/*
+
+# Fix permissions
+RUN chown -R $USERNAME:$USERNAME /home/$USERNAME
+
+USER $USERNAME
+
+# Final working directory
+WORKDIR $ROS_WS
+
+# Enable apt user dialogs again
+ARG DEBIAN_FRONTEND=dialog

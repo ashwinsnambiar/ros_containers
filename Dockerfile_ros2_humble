@@ -16,10 +16,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN rosdep update
 
-# Set up ROS 2 workspace
-ENV ROS_WS=/home/$USERNAME/ros2_ws
-RUN mkdir -p $ROS_WS/src
-
 # Set default user (VS Code expects non-root user)
 ARG USERNAME=docker
 ARG USER_UID=1000
@@ -29,6 +25,10 @@ RUN groupadd --gid $USER_GID $USERNAME \
     && useradd --uid $USER_UID --gid $USER_GID -m $USERNAME \
     && echo $USERNAME ALL=\(root\) NOPASSWD:ALL > /etc/sudoers.d/$USERNAME \
     && chmod 0440 /etc/sudoers.d/$USERNAME
+
+# Set up ROS 2 workspace
+ENV ROS_WS=/home/$USERNAME/ros2_ws
+RUN mkdir -p $ROS_WS/src
 
 # Create bashrc with ROS sourcing
 RUN echo "source /opt/ros/humble/setup.bash" >> /home/$USERNAME/.bashrc
